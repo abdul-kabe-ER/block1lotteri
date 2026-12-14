@@ -1,173 +1,86 @@
-# Foundry Smart Contract Lottery
+# Foundry Smart Contract Lottery — VRF v2.5
 
-This is a section of the Cyfrin Foundry Solidity Course.
+This project is based on Patrick Collins' Foundry Smart Contract Lottery course. The raffle accepts native ETH, waits for the configured interval, requests verifiable randomness from Chainlink VRF v2.5, and transfers the pot to the selected winner.
 
-- [Foundry Smart Contract Lottery](#foundry-smart-contract-lottery)
-- [Getting Started](#getting-started)
-  - [Requirements](#requirements)
-  - [Quickstart](#quickstart)
-    - [Optional Gitpod](#optional-gitpod)
-- [Usage](#usage)
-  - [Start a local node](#start-a-local-node)
-  - [Deploy](#deploy)
-  - [Deploy - Other Network](#deploy---other-network)
-  - [Testing](#testing)
-    - [Test Coverage](#test-coverage)
-- [Deployment to a testnet or mainnet](#deployment-to-a-testnet-or-mainnet)
-  - [Scripts](#scripts)
-  - [Estimate gas](#estimate-gas)
-- [Formatting](#formatting)
-- [Thank you!](#thank-you)
+## Current configuration
 
+- Solidity: `^0.8.19`
+- Chainlink VRF: v2.5
+- VRF payment mode: native token (ETH on Sepolia)
+- Local development: Anvil + `VRFCoordinatorV2_5Mock`
+- Sepolia coordinator: `0x9DdfaCa8183c41ad55329BdeeD9F6A8d53168B1B`
+- Sepolia key hash: `0x787d74caea10b2b357790d5b5247c2f63d1d91572a9846f780606e4d953677ae`
 
-# Getting Started
+The coordinator and key hash above match Chainlink's current VRF v2.5 Sepolia documentation. Check the official [supported networks](https://docs.chain.link/vrf/v2-5/supported-networks) page again before a future deployment.
 
 ## Requirements
 
-- [git](https://git-scm.com/book/en/v2/Getting-Started-Installing-Git)
-  - You'll know you did it right if you can run `git --version` and you see a response like `git version x.x.x`
-- [foundry](https://getfoundry.sh/)
-  - You'll know you did it right if you can run `forge --version` and you see a response like `forge 0.2.0 (816e00b 2023-03-16T00:05:26.396218Z)`
+- Git
+- Foundry (`forge`, `cast`, `anvil`)
+- WSL/Ubuntu or another supported shell
 
+## Build and test
 
-## Quickstart
-
-```
-git clone https://github.com/Cyfrin/foundry-smart-contract-lottery-f23
-cd foundry-smart-contract-lottery-f23
+```bash
 forge build
-```
-
-### Optional Gitpod
-
-If you can't or don't want to run and install locally, you can work with this repo in Gitpod. If you do this, you can skip the `clone this repo` part.
-
-[![Open in Gitpod](https://gitpod.io/button/open-in-gitpod.svg)](https://gitpod.io/#github.com/Cyfrin/foundry-smart-contract-lottery-f23)
-
-# Usage
-
-## Start a local node
-
-```
-make anvil
-```
-
-## Deploy
-
-This will default to your local node. You need to have it running in another terminal in order for it to deploy.
-
-```
-make deploy
-```
-
-## Deploy - Other Network
-
-[See below](#deployment-to-a-testnet-or-mainnet)
-
-## Testing
-
-We talk about 4 test tiers in the video. 
-
-1. Unit
-2. Integration
-3. Forked
-4. Staging
-
-This repo we cover #1 and #3. 
-
-```
 forge test
+forge fmt --check
 ```
 
-or 
+## Run locally with Anvil
 
-```
-forge test --fork-url $SEPOLIA_RPC_URL
-```
+Terminal 1:
 
-### Test Coverage
-
-```
-forge coverage
+```bash
+anvil
 ```
 
+Terminal 2:
 
-# Deployment to a testnet or mainnet
-
-1. Setup environment variables
-
-You'll want to set your `SEPOLIA_RPC_URL` and `PRIVATE_KEY` as environment variables. You can add them to a `.env` file, similar to what you see in `.env.example`.
-
-- `PRIVATE_KEY`: The private key of your account (like from [metamask](https://metamask.io/)). **NOTE:** FOR DEVELOPMENT, PLEASE USE A KEY THAT DOESN'T HAVE ANY REAL FUNDS ASSOCIATED WITH IT.
-  - You can [learn how to export it here](https://metamask.zendesk.com/hc/en-us/articles/360015289632-How-to-Export-an-Account-Private-Key).
-- `SEPOLIA_RPC_URL`: This is url of the goerli testnet node you're working with. You can get setup with one for free from [Alchemy](https://alchemy.com/?a=673c802981)
-
-Optionally, add your `ETHERSCAN_API_KEY` if you want to verify your contract on [Etherscan](https://etherscan.io/).
-
-1. Get testnet ETH
-
-Head over to [faucets.chain.link](https://faucets.chain.link/) and get some tesnet ETH. You should see the ETH show up in your metamask.
-
-2. Deploy
-
-```
-make deploy ARGS="--network sepolia"
+```bash
+forge script script/DeployRaffle.s.sol:DeployRaffle --rpc-url http://127.0.0.1:8545 --broadcast -vvvv
 ```
 
-This will setup a ChainlinkVRF Subscription for you. If you already have one, update it in the `scripts/HelperConfig.s.sol` file. It will also automatically add your contract as a consumer. 
+The local deployment script creates a VRF v2.5 mock coordinator, creates and funds a native-payment subscription, deploys `Raffle`, and registers it as a consumer. Local mock fulfillment is exercised by the unit tests.
 
-3. Register a Chainlink Automation Upkeep
+## Deploy to Sepolia
 
-[You can follow the documentation if you get lost.](https://docs.chain.link/chainlink-automation/compatible-contracts)
+1. Copy `.env.example` to `.env` (or use the empty local `.env` template) and set:
+   - `SEPOLIA_RPC_URL` to your Sepolia RPC endpoint.
+   - `PRIVATE_KEY` to a dedicated Sepolia test wallet funded with Sepolia ETH.
+   - `VRF_SUBSCRIPTION_ID` to your numeric Chainlink VRF v2.5 subscription ID.
+   - `ETHERSCAN_API_KEY` for contract verification.
 
-Go to [automation.chain.link](https://automation.chain.link/new) and register a new upkeep. Choose `Custom logic` as your trigger mechanism for automation. Your UI will look something like this once completed:
+   Foundry loads `.env` automatically. Do not commit it, source it into logs, or share its contents.
+2. Create a **VRF v2.5** subscription at [vrf.chain.link/sepolia](https://vrf.chain.link/sepolia) while connected to Sepolia. The connected wallet must be the same wallet configured in `PRIVATE_KEY`, so it can add consumers.
+   You can also create the subscription from the terminal:
 
-![Automation](./img/automation.png)
+   ```bash
+   forge script script/Interactions.s.sol:CreateSubscription --rpc-url sepolia --broadcast -vvvv
+   ```
 
-## Scripts
+   Copy the printed subscription ID into `VRF_SUBSCRIPTION_ID`.
+3. Fund the subscription with Sepolia ETH using its **native payment** option. This balance pays Chainlink VRF and is separate from the ETH users send to enter the raffle. The script below funds it with `0.1 ETH` by default. To choose another amount, set optional `VRF_FUND_AMOUNT` to a wei value, for example `200000000000000000` for `0.2 ETH`:
 
-After deploy to a testnet or local net, you can run the scripts. 
+   ```bash
+   VRF_FUND_AMOUNT=200000000000000000 forge script script/Interactions.s.sol:FundSubscription --rpc-url sepolia --broadcast -vvvv
+   ```
 
-Using cast deployed locally example: 
+   Omit `VRF_FUND_AMOUNT` to use the default.
+4. Deploy and automatically submit the source for Etherscan verification:
 
-```
-cast send <RAFFLE_CONTRACT_ADDRESS> "enterRaffle()" --value 0.1ether --private-key <PRIVATE_KEY> --rpc-url $SEPOLIA_RPC_URL
-```
-
-or, to create a ChainlinkVRF Subscription:
-
-```
-make createSubscription ARGS="--network sepolia"
-```
-
-
-## Estimate gas
-
-You can estimate how much gas things cost by running:
-
-```
-forge snapshot
+```bash
+forge script script/DeployRaffle.s.sol:DeployRaffle --rpc-url sepolia --broadcast --verify -vvvv
 ```
 
-And you'll see and output file called `.gas-snapshot`
+The Sepolia deployer checks that `VRF_SUBSCRIPTION_ID` is non-zero, deploys the raffle using the configured Sepolia VRF v2.5 coordinator and gas lane, and adds the new raffle as a subscription consumer. `Raffle` requests randomness with native ETH payment. After the script completes, open the deployed address on [Sepolia Etherscan](https://sepolia.etherscan.io/) and confirm its contract source is marked **Verified**.
 
+If automatic verification fails, the deployment details (including constructor arguments) are in Foundry's `broadcast/DeployRaffle.s.sol/11155111/run-latest.json`. Use those constructor arguments with `forge verify-contract --chain sepolia <RAFFLE_ADDRESS> src/Raffle.sol:Raffle --constructor-args <ABI_ENCODED_ARGS> --watch`.
 
-# Formatting
+After deployment, register a Chainlink Automation upkeep for `checkUpkeep`/`performUpkeep` if you want the raffle to run automatically on Sepolia. Automation registration is a separate step from VRF subscription setup.
 
+## Important safety notes
 
-To run code formatting:
-```
-forge fmt
-```
-
-
-# Thank you!
-
-If you appreciated this, feel free to follow me or donate!
-
-ETH/Arbitrum/Optimism/Polygon/etc Address: 0x9680201d9c93d65a3603d2088d125e955c73BD65
-
-[![Patrick Collins Twitter](https://img.shields.io/badge/Twitter-1DA1F2?style=for-the-badge&logo=twitter&logoColor=white)](https://twitter.com/PatrickAlphaC)
-[![Patrick Collins YouTube](https://img.shields.io/badge/YouTube-FF0000?style=for-the-badge&logo=youtube&logoColor=white)](https://www.youtube.com/channel/UCn-3f8tw_E1jZvhuHatROwA)
-[![Patrick Collins Linkedin](https://img.shields.io/badge/LinkedIn-0077B5?style=for-the-badge&logo=linkedin&logoColor=white)](https://www.linkedin.com/in/patrickalphac/)
-[![Patrick Collins Medium](https://img.shields.io/badge/Medium-000000?style=for-the-badge&logo=medium&logoColor=white)](https://medium.com/@patrick.collins_58673/)
+- Never share or commit `.env`, private keys, or seed phrases.
+- Use a dedicated test wallet, not a wallet holding real funds.
+- The current raffle entry asset is ETH. USDC entry and a MetaMask frontend are separate future features and are not included in this VRF migration.

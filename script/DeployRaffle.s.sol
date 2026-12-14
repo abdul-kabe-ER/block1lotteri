@@ -7,54 +7,57 @@ import {Raffle} from "../src/Raffle.sol";
 import {AddConsumer, CreateSubscription, FundSubscription} from "./Interactions.s.sol";
 
 contract DeployRaffle is Script {
-    function run() external returns (Raffle, HelperConfig) {
-        HelperConfig helperConfig = new HelperConfig(); // This comes with our mocks!
-        AddConsumer addConsumer = new AddConsumer();
-        (
-            uint64 subscriptionId,
-            bytes32 gasLane,
-            uint256 automationUpdateInterval,
-            uint256 raffleEntranceFee,
-            uint32 callbackGasLimit,
-            address vrfCoordinatorV2,
-            address link,
-            uint256 deployerKey
-        ) = helperConfig.activeNetworkConfig();
+    uint96 private constant LOCAL_SUBSCRIPTION_FUND = 3 ether;
 
-        if (subscriptionId == 0) {
+    function run() external returns (Raffle, HelperConfig) {
+        HelperConfig helperConfig = new HelperConfig();
+        HelperConfig.NetworkConfig memory networkConfig = helperConfig
+            .getActiveNetworkConfig();
+        uint256 subscriptionId = networkConfig.subscriptionId;
+        bytes32 gasLane = networkConfig.gasLane;
+        uint256 interval = networkConfig.automationUpdateInterval;
+        uint256 entranceFee = networkConfig.raffleEntranceFee;
+        uint32 callbackGasLimit = networkConfig.callbackGasLimit;
+        address coordinator = networkConfig.vrfCoordinator;
+        uint256 deployerKey = networkConfig.deployerKey;
+
+        if (block.chainid == 31337) {
             CreateSubscription createSubscription = new CreateSubscription();
             subscriptionId = createSubscription.createSubscription(
-                vrfCoordinatorV2,
+                coordinator,
                 deployerKey
             );
 
             FundSubscription fundSubscription = new FundSubscription();
             fundSubscription.fundSubscription(
-                vrfCoordinatorV2,
+                coordinator,
                 subscriptionId,
-                link,
-                deployerKey
+                deployerKey,
+                LOCAL_SUBSCRIPTION_FUND
             );
+        } else {
+            require(subscriptionId != 0, "Set VRF_SUBSCRIPTION_ID in .env first");
         }
 
         vm.startBroadcast(deployerKey);
         Raffle raffle = new Raffle(
             subscriptionId,
             gasLane,
-            automationUpdateInterval,
-            raffleEntranceFee,
+            interval,
+            entranceFee,
             callbackGasLimit,
-            vrfCoordinatorV2
+            coordinator
         );
         vm.stopBroadcast();
 
-        // We already have a broadcast in here
+        AddConsumer addConsumer = new AddConsumer();
         addConsumer.addConsumer(
             address(raffle),
-            vrfCoordinatorV2,
+            coordinator,
             subscriptionId,
             deployerKey
         );
+
         return (raffle, helperConfig);
     }
 }

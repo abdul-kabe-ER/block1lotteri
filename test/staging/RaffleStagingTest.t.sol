@@ -8,8 +8,7 @@ import {HelperConfig} from "../../script/HelperConfig.s.sol";
 import {Test, console} from "forge-std/Test.sol";
 import {Vm} from "forge-std/Vm.sol";
 import {StdCheats} from "forge-std/StdCheats.sol";
-import {VRFCoordinatorV2Mock} from "../mocks/VRFCoordinatorV2Mock.sol";
-import {CreateSubscription} from "../../script/Interactions.s.sol";
+import {VRFCoordinatorV2_5Mock} from "@chainlink-v2.5/vrf/mocks/VRFCoordinatorV2_5Mock.sol";
 
 contract RaffleTest is StdCheats, Test {
     /* Errors */
@@ -20,32 +19,33 @@ contract RaffleTest is StdCheats, Test {
     Raffle public raffle;
     HelperConfig public helperConfig;
 
-    uint64 subscriptionId;
+    uint256 subscriptionId;
     bytes32 gasLane;
     uint256 automationUpdateInterval;
     uint256 raffleEntranceFee;
     uint32 callbackGasLimit;
-    address vrfCoordinatorV2;
+    address vrfCoordinator;
 
     address public PLAYER = makeAddr("player");
     uint256 public constant STARTING_USER_BALANCE = 10 ether;
 
     function setUp() external {
+        // Fund the default Anvil deployer used by DeployRaffle's local broadcast calls.
+        vm.deal(
+            vm.addr(0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80),
+            100 ether
+        );
         DeployRaffle deployer = new DeployRaffle();
         (raffle, helperConfig) = deployer.run();
         vm.deal(PLAYER, STARTING_USER_BALANCE);
 
-        (
-            ,
-            gasLane,
-            automationUpdateInterval,
-            raffleEntranceFee,
-            callbackGasLimit,
-            vrfCoordinatorV2, // link
-            // deployerKey
-            ,
-
-        ) = helperConfig.activeNetworkConfig();
+        HelperConfig.NetworkConfig memory networkConfig = helperConfig
+            .getActiveNetworkConfig();
+        gasLane = networkConfig.gasLane;
+        automationUpdateInterval = networkConfig.automationUpdateInterval;
+        raffleEntranceFee = networkConfig.raffleEntranceFee;
+        callbackGasLimit = networkConfig.callbackGasLimit;
+        vrfCoordinator = networkConfig.vrfCoordinator;
     }
 
     /////////////////////////
@@ -78,16 +78,14 @@ contract RaffleTest is StdCheats, Test {
     {
         // Arrange
         // Act / Assert
-        vm.expectRevert("nonexistent request");
-        // vm.mockCall could be used here...
-        VRFCoordinatorV2Mock(vrfCoordinatorV2).fulfillRandomWords(
+        vm.expectRevert(VRFCoordinatorV2_5Mock.InvalidRequest.selector);
+        VRFCoordinatorV2_5Mock(vrfCoordinator).fulfillRandomWords(
             0,
             address(raffle)
         );
 
-        vm.expectRevert("nonexistent request");
-
-        VRFCoordinatorV2Mock(vrfCoordinatorV2).fulfillRandomWords(
+        vm.expectRevert(VRFCoordinatorV2_5Mock.InvalidRequest.selector);
+        VRFCoordinatorV2_5Mock(vrfCoordinator).fulfillRandomWords(
             1,
             address(raffle)
         );
@@ -123,9 +121,12 @@ contract RaffleTest is StdCheats, Test {
         Vm.Log[] memory entries = vm.getRecordedLogs();
         bytes32 requestId = entries[1].topics[1]; // get the requestId from the logs
 
-        VRFCoordinatorV2Mock(vrfCoordinatorV2).fulfillRandomWords(
+        uint256[] memory randomWords = new uint256[](1);
+        randomWords[0] = 1;
+        VRFCoordinatorV2_5Mock(vrfCoordinator).fulfillRandomWordsWithOverride(
             uint256(requestId),
-            address(raffle)
+            address(raffle),
+            randomWords
         );
 
         // Assert
